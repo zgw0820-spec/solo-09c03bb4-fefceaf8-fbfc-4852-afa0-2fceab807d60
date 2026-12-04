@@ -131,5 +131,6 @@ def wipe_all_demo_data() -> None:
     with db_connect(settings.downstream_dsn) as conn:
         with conn.transaction():
             conn.execute(
-                "TRUNCATE sync_log, switch_history, alerts, subscription RESTART IDENTITY"
+                "TRUNCATE roster_membership, roster_versions, sync_log, "
+                "switch_history, alerts, subscription RESTART IDENTITY"
             )

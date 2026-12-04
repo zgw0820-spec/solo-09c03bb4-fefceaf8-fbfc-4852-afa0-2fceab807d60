@@ -19,6 +19,7 @@
       <span class="badge badge-muted" id="healthSource">源库：检测中…</span>
       <span class="badge badge-muted" id="healthDownstream">下游库：检测中…</span>
       <span class="badge badge-muted" id="healthSync">同步：—</span>
+      <span class="badge badge-muted" id="healthRoster">现行版号：—</span>
     </div>
   </header>
 
@@ -70,6 +71,51 @@
           <span class="muted">失败自动回滚，旧订阅不受影响</span>
         </div>
         <div id="switchResult" class="result-box hidden"></div>
+      </div>
+    </section>
+
+    <!-- 清单版号在册回查 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>清单版号在册回查 <span class="count-pill" id="currentRosterPill">现行 —</span></h2>
+        <div class="filters">
+          <button class="btn btn-ghost btn-sm" id="btnRosterVersionsRefresh">刷新版号流水</button>
+        </div>
+      </div>
+      <p class="hint">
+        每个有变更的成功同步批次、每次成功换订都会分配一个清单版号；V1 是启用留档时的下游实存清单，
+        早于 V1 无法核实。撤销但仍属本辖区不算退出，原样重写和批内中间状态不计进出。
+        本查询只读下游库，<strong>退订或源库断开也能回查</strong>。
+      </p>
+      <form class="lookup-form" id="rosterLookupForm">
+        <input type="text" id="lookupAlertNo" placeholder="告警编号，如 ALM-2026-0002" maxlength="40" required />
+        <input type="number" id="lookupRosterNo" placeholder="清单版号，如 3" min="1" step="1" required />
+        <button class="btn btn-primary" type="submit">查该版是否在册</button>
+      </form>
+      <div id="lookupResult" class="result-box hidden"></div>
+      <div class="lookup-history" id="lookupHistoryWrap">
+        <h3 class="lookup-history-title">该告警此前每次进出清单</h3>
+        <div class="table-wrap compact">
+          <table class="data-table compact-table">
+            <thead>
+              <tr><th>版号</th><th>进出</th><th>原因</th><th>站点</th><th>时间</th><th>明细</th></tr>
+            </thead>
+            <tbody id="lookupHistoryTbody">
+              <tr class="empty-row"><td colspan="6">先在上面输入告警编号与版号进行回查</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <h3 class="lookup-history-title" style="margin-top:18px">清单版号流水（V1 基线 + 同步/换订）</h3>
+      <div class="table-wrap compact">
+        <table class="data-table compact-table">
+          <thead>
+            <tr><th>版号</th><th>产生原因</th><th>辖区站点</th><th>清单条数</th><th>进</th><th>出</th><th>时间</th></tr>
+          </thead>
+          <tbody id="rosterVersionsTbody">
+            <tr class="empty-row"><td colspan="7">加载中…</td></tr>
+          </tbody>
+        </table>
       </div>
     </section>
 

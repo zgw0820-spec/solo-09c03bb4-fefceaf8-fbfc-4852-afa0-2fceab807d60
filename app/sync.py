@@ -27,7 +27,7 @@ from typing import Any
 
 import psycopg
 
-from . import downstream_store, seed
+from . import downstream_store, roster, seed
 from .config import settings
 from .db import db_connect
 from .errors import DutyError, SourceUnavailable, SwitchFailed
@@ -142,7 +142,8 @@ def _sync_once_locked() -> dict[str, Any]:
             sites = list(sub["site_codes"])
             cursor = int(sub["cursor_change_id"])
             last_cursor = cursor
-            processed = upserted = deleted = batches = 0
+            processed = upserted = deleted = batches = roster_versions = 0
+            baseline_pending = roster.current_roster_no(ds) == 0
 
             while True:
                 # 1) 从源库读出本批变更及其当前状态（源库不可达在这里显式转义）
@@ -178,8 +179,74 @@ def _sync_once_locked() -> dict[str, Any]:
 
                 state = {a["id"]: a for a in alert_rows}
 
-                # 2) 下游单事务应用整批，并推进水位
+                # 1.5) 留档增量点查：只查本批涉及的告警在应用前是否已在下游清单，
+                #      不扫描整张 alerts。同一 alert_id 一批内多条变更只保留最终状态。
+                present_rows = ds.execute(
+                    "SELECT id FROM alerts WHERE id = ANY(%s)", (ids,)
+                ).fetchall()
+                present_ids = {r["id"] for r in present_rows}
+                applied_final: dict[Any, dict[str, Any]] = {}
+                for change in changes:
+                    alert = state.get(change["alert_id"])
+                    if alert is not None:
+                        applied_final[change["alert_id"]] = alert
+                    else:
+                        applied_final.pop(change["alert_id"], None)
+                # 结束上面只读 SELECT 开启的隐式事务，使下面的批次写事务成为
+                # 真正的顶层事务（否则会退化为 SAVEPOINT，失败时无法整体回滚）。
+                ds.commit()
+
+                batch_from_cursor = cursor
+
+                # 2) 下游单事务应用整批、推进水位并留档（任一失败整体回滚）
                 with ds.transaction():
+                    # 2.0 防御路径：正常启动/重置已由 bootstrap 在首轮同步后建立 V1。
+                    #     若基线仍缺失（如启动时源库不可达、引导未建成），本批先把
+                    #     “应用本批后的下游实存清单”整体记为 V1 基线，本批不再单独
+                    #     留进出事件，保证首版即启用时实存清单。
+                    if baseline_pending:
+                        for change in changes:
+                            alert = state.get(change["alert_id"])
+                            if alert is None:
+                                cur = ds.execute(
+                                    "DELETE FROM alerts WHERE id = %s",
+                                    (change["alert_id"],),
+                                )
+                                deleted += cur.rowcount or 0
+                            elif alert["site_code"] in sites:
+                                ds.execute(REPLICA_UPSERT_SQL, alert)
+                                upserted += 1
+                            else:
+                                cur = ds.execute(
+                                    "DELETE FROM alerts WHERE id = %s",
+                                    (alert["id"],),
+                                )
+                                deleted += cur.rowcount or 0
+                        new_cursor = int(changes[-1]["id"])
+                        ds.execute(
+                            "UPDATE subscription SET cursor_change_id = %s, "
+                            "updated_at = now() WHERE id = 1",
+                            (new_cursor,),
+                        )
+                        ds.execute(
+                            "INSERT INTO sync_log (direction, action, detail) "
+                            "VALUES ('sync', 'batch', %s)",
+                            (json.dumps(
+                                {"from_cursor": cursor, "to_cursor": new_cursor,
+                                 "changes": len(changes), "scope_sites": sites,
+                                 "baseline_built": True},
+                                ensure_ascii=False),),
+                        )
+                        roster.ensure_baseline(ds)
+                        baseline_pending = False
+                        cursor = new_cursor
+                        last_cursor = new_cursor
+                        processed += len(changes)
+                        batches += 1
+                        if len(changes) < settings.batch_size:
+                            break
+                        continue
+
                     for change in changes:
                         alert = state.get(change["alert_id"])
                         if alert is None:
@@ -225,6 +292,18 @@ def _sync_once_locked() -> dict[str, Any]:
                             ensure_ascii=False,
                         ),),
                     )
+                    # 2.1 版号留档：只记录本批净进出；无净变化则不分配新版号。
+                    #     留档写入失败会抛出，整个事务（清单/水位/日志）一起回滚。
+                    new_roster_no = roster.archive_sync_batch(
+                        ds,
+                        sites=sites,
+                        from_cursor=batch_from_cursor,
+                        to_cursor=new_cursor,
+                        present_ids=present_ids,
+                        applied=list(applied_final.values()),
+                    )
+                    if new_roster_no is not None:
+                        roster_versions += 1
 
                 cursor = new_cursor
                 last_cursor = new_cursor
@@ -240,6 +319,8 @@ def _sync_once_locked() -> dict[str, Any]:
                 "deleted": deleted,
                 "cursor": last_cursor,
                 "batches": batches,
+                "roster_versions_created": roster_versions,
+                "current_roster_no": roster.current_roster_no(ds),
                 "scope_sites": sites,
                 "duration_ms": int((time.monotonic() - started) * 1000),
             }
@@ -303,6 +384,19 @@ def switch_subscription(
 
             old_sites = list(sub["site_codes"])
             new_generation = int(sub["generation"]) + 1
+            # 换订前捕获旧清单（供留档差集使用；事务内 alerts 会被整体 DELETE）
+            old_rows = ds.execute(
+                "SELECT id, alert_no, site_code FROM alerts"
+            ).fetchall()
+            ds.commit()
+            # 留档基线可能尚未建立（例如启用后从未跑过同步就直接换订）：先补 V1。
+            # 注意：current_roster_no 的 SELECT 会开启隐式事务，结束后必须显式
+            # commit，否则下面的 with ds.transaction() 会退化为 SAVEPOINT，
+            # 失败回滚后审计写入无法独立提交。
+            if roster.current_roster_no(ds) == 0:
+                with ds.transaction():
+                    roster.ensure_baseline(ds)
+            ds.commit()
 
             # ---- 阶段 1：源库一致性快照（REPEATABLE READ）----
             try:
@@ -403,6 +497,17 @@ def switch_subscription(
                             ensure_ascii=False,
                         ),),
                     )
+                    # 2.5 清单版号留档：按旧/新清单差集记整批进出，分配新版号。
+                    #     留档失败同样让整笔换订事务回滚，旧订阅与旧清单保持不变。
+                    roster_no = roster.archive_switch(
+                        ds,
+                        old_rows=old_rows,
+                        old_sites=old_sites,
+                        new_sites=sites,
+                        generation=new_generation,
+                        snapshot_cursor=max_cursor,
+                        snapshot=list(snapshot),
+                    )
             except Exception as exc:  # noqa: BLE001 - 回滚已由事务上下文完成
                 _record_failed_switch(
                     ds,
@@ -423,12 +528,13 @@ def switch_subscription(
                 ) from exc
 
             logger.info(
-                "switch committed gen=%s %s -> %s alerts=%s cursor=%s",
-                new_generation, old_sites, sites, len(snapshot), max_cursor,
+                "switch committed gen=%s roster=V%s %s -> %s alerts=%s cursor=%s",
+                new_generation, roster_no, old_sites, sites, len(snapshot), max_cursor,
             )
             return {
                 "ok": True,
                 "generation": new_generation,
+                "roster_no": roster_no,
                 "old_sites": old_sites,
                 "new_sites": sites,
                 "alert_count": len(snapshot),
@@ -437,19 +543,55 @@ def switch_subscription(
                 "alerts": snapshot,
                 "message": (
                     f"换订生效：下游已在一个事务内替换为新辖区 {sites} 的 "
-                    f"{len(snapshot)} 条告警完整清单（代次 {new_generation}）"
+                    f"{len(snapshot)} 条告警完整清单（代次 {new_generation}，"
+                    f"清单版号 V{roster_no}）"
                 ),
             }
 
 
+def bootstrap_first_roster() -> dict[str, Any]:
+    """启动/重置引导：先完成一轮同步让下游实存清单成形，再把它记为 V1 基线。
+
+    - 全新部署：首轮同步把订阅范围内的告警物化进下游，随后基线即为该实存清单；
+    - 已有留档（容器重启）：首轮同步正常跑增量，基线已存在则不重建；
+    - 源库暂不可达：同步抛错时由调用方决定是否兜底建立空基线（后台恢复后
+      再由同步批次产生后续版号，历史仍可回查）。
+    """
+    with ops_lock:
+        sync_result: dict[str, Any] | None = None
+        sync_error: str | None = None
+        try:
+            sync_result = _sync_once_locked()
+        except Exception as exc:  # noqa: BLE001 - 启动阶段源库故障不应阻断进程
+            sync_error = f"{type(exc).__name__}: {exc}"
+            logger.warning("bootstrap sync failed, will baseline current state: %s", exc)
+        with db_connect(settings.downstream_dsn) as ds:
+            if roster.current_roster_no(ds) == 0:
+                # current_roster_no 的 SELECT 已开启隐式事务，先提交再开顶层写事务，
+                # 避免 ensure_baseline 退化为 SAVEPOINT。
+                ds.commit()
+                with ds.transaction():
+                    created = roster.ensure_baseline(ds)
+            else:
+                created = None
+            ds.commit()
+            roster_no = roster.current_roster_no(ds)
+        return {
+            "sync": sync_result,
+            "sync_error": sync_error,
+            "baseline_created": created,
+            "current_roster_no": roster_no,
+        }
+
+
 def reset_demo_and_sync() -> dict[str, Any]:
-    """清空两库并重新播种样例，然后立即完成首轮旧辖区同步。"""
+    """清空两库并重新播种样例，然后立即完成首轮旧辖区同步并建立 V1 基线。"""
     with ops_lock:
         wiped = True
         seed.wipe_all_demo_data()
         seed_info = seed.seed_all()
-        sync_result = _sync_once_locked()
-        return {"wiped": wiped, "seed": seed_info, "sync": sync_result}
+        bootstrap = bootstrap_first_roster()
+        return {"wiped": wiped, "seed": seed_info, **bootstrap}
 
 
 def _now_iso() -> str:

@@ -5,11 +5,17 @@
 切换前已提交的改派与撤销全部体现在清单里；换订失败自动回滚、维持旧订阅；
 源库断开时仍可查询下游已收到的告警。
 
+**清单版号留档与在册回查（交班核对）**：给每个有净进出变化的成功同步批次、每次
+成功换订分配一个**清单版号**，以启用留档时的下游实存清单为**首版 V1**；网页显示
+现行版号，并可输入「告警编号 + 清单版号」回查该版是否在册、列出此前每次进出清单
+的版号与原因（同步 / 换订）。留档与清单**同事务生效**，留档失败则整批回滚；
+回查只读下游库，**退订或源库断开也能回查**。
+
 - 网页：FastAPI 提供的中文值班台控制台（原生 HTML/JS，无构建步骤）
 - 两个互相独立的 PostgreSQL 15 实例：`source-db`（源告警）与 `downstream-db`（下游副本）
 - Docker Compose 一键启动两库 + 网页；自带**重叠站点换订样例**
-- `scripts/trial_run.py`：58 项断言的端到端试跑，含故障注入回滚与真实停源库演练
-- 实测结果见 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)（58/58 通过）
+- `scripts/trial_run.py`：74 项断言的端到端试跑，含留档回查、故障注入回滚与真实停源库演练
+- 实测结果见 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)（74/74 通过）
 
 ---
 
@@ -76,21 +82,23 @@ docker compose up -d --build    # 重新播种
 2. 在「源告警管理」区：登记一条告警、对任意行点「改派」或「撤销」，观察下游表与同步状态变化。
 3. 在「更换下游订阅站点」区点 **填入新辖区**（得到 `RIVERSIDE, WEST`），
    可勾选「故障注入演练」先看一次失败回滚；取消勾选后点「执行换订」并确认。
-4. 换订结果框会显示新清单条数与代次；「下游实存告警」表在 5 秒内自动刷新为新辖区清单，
-   「换订记录」表出现 `committed` 审计行。
-5. 停掉源库验证断供查询：`docker compose stop source-db`，
-   此时仍可在网页查看下游告警与订阅；`docker compose start source-db` 后同步自动恢复。
+4. 换订结果框会显示新清单条数、代次与**清单版号**；「下游实存告警」表在 5 秒内自动刷新为新辖区清单，
+   「换订记录」表出现 `committed` 审计行；顶栏徽章与「清单版号在册回查」卡片显示**现行版号**。
+5. 在「清单版号在册回查」卡片输入告警编号（如 `ALM-2026-0001`）和版号（如 `1`、当前版号或 `0`），
+   查看该版在册/不在册/无法核实结论，以及该告警此前每次进出清单的版号与原因（同步/换订）。
+6. 停掉源库验证断供查询：`docker compose stop source-db`，
+   此时仍可在网页查看下游告警、订阅与**在册回查**；`docker compose start source-db` 后同步自动恢复。
 
 ---
 
 ## 3. 自动化试跑（推荐交付前执行）
 
-试跑脚本通过 HTTP 驱动正在运行的网页，内置 58 项断言，覆盖全部要求场景：
+试跑脚本通过 HTTP 驱动正在运行的网页，内置 74 项断言，覆盖全部要求场景：
 
 ```bash
 pip install httpx          # 试跑脚本唯一依赖（Web 镜像内已含全部运行依赖）
 
-# 对全新 Compose 栈：重置样例 + 全场景（故障注入回滚 + 正式重叠换订 + 换订后增量）
+# 对全新 Compose 栈：重置样例 + 全场景（故障注入回滚 + 正式重叠换订 + 换订后增量 + 留档回查）
 python3 scripts/trial_run.py --reset
 
 # 额外执行“真实停掉源库容器”的故障演练（脚本会调用 docker compose stop/start）
@@ -104,7 +112,9 @@ python3 scripts/trial_run.py --base http://localhost:8000 --reset --outage-drill
 ```
 
 脚本阶段与断言见 [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) 与
-[`docs/evidence/trial-run-output.txt`](docs/evidence/trial-run-output.txt)（最近一次实测完整输出，58/58 通过）。
+[`docs/evidence/trial-run-output.txt`](docs/evidence/trial-run-output.txt)（最近一次实测完整输出，74/74 通过）。
+其中**阶段 7** 专测清单版号留档：版号严格递增、V1 基线、逐版进出净变化对账、
+撤销不算退出、重叠站点连续、早于首版不可核实、未来版号 404 等。
 
 ---
 
@@ -127,6 +137,8 @@ python3 scripts/trial_run.py --base http://localhost:8000 --reset --outage-drill
   （含 `revoked` 行，用状态过滤区分有效/已撤销）。
 - `switch_history`：换订审计（`committed` / `failed`，含旧新站点、快照水位、条数、错误）。
 - `sync_log`：每批同步与每次换订的明细日志。
+- `roster_versions`：清单版号流水（`baseline` / `sync` / `switch`，含条数与进出数）。
+- `roster_membership`：告警进出清单事件流（按 `(alert_no, roster_no)` 索引回查）。
 
 ### 4.2 增量同步（准备期与换订后都按当前订阅范围工作）
 
@@ -169,6 +181,44 @@ python3 scripts/trial_run.py --base http://localhost:8000 --reset --outage-drill
 使用短连接；源库故障只影响 `/api/source/*`、同步与换订快照，不影响下游查询。
 健康检查 `/api/health` 分别报告两库状态。
 
+### 4.5 清单版号留档与在册回查（交班核对）
+
+下游库新增两张只属于下游实例的留档表：
+
+- `roster_versions`：清单版号流水。每行一个版号，记录产生原因
+  （`baseline` / `sync` / `switch`）、当时辖区、清单条数、进/出数与触发引用。
+- `roster_membership`：告警进出清单的事件流，按 `(alert_no, roster_no)` 建索引，
+  记录每个版号里该告警是 `enter` 还是 `exit` 及原因。
+
+**版号分配规则**
+
+| 触发 | reason | 何时分配 |
+|---|---|---|
+| 启用留档时下游实存清单 | `baseline` | 首版 **V1**，把当时清单整体记为进入 |
+| 成功同步批次 | `sync` | 仅当本批有**净进出变化**时分配；纯原样重写/撤销在册不分配 |
+| 成功换订 | `switch` | 每次成功换订都分配（显式辖区边界，含 0 进 0 出的同辖区换订） |
+
+关键语义：
+
+1. **以启用时下游实存清单为首版 V1**：启动/重置引导先完成首轮同步让实存清单成形，
+   再在独立事务里落 V1；版号**早于首版无法核实**（回查返回 `verifiable=false`）。
+2. **撤销但仍属本辖区不算退出**：撤销只把状态改为 `revoked`，行仍在 `alerts` 与清单内。
+3. **原样重写不算进出**：辖区内 upsert、辖区内改派、撤销在册都不产生事件、不分配版号。
+4. **批内中间状态不算进出**：同一告警在一个同步批次里的多条源变更只按批内最终归属
+   记一次净 enter/exit（如先改派出界、同批又改回界内 → 净变化为 0，不留痕）。
+5. **历史与清单同批生效**：留档写入与 `alerts` 变更、`subscription` 水位推进在
+   **同一个下游事务**内提交；留档失败（含 `POST /api/admin/archive-failure` 演练钩子）
+   会让整笔事务回滚——**下游清单、订阅、同步水位都不改变**，outbox 变更保留，
+   下一轮重试不丢。
+6. **小批增量留档不扫整张清单**：每批只对本批 `alert_id` 做一次
+   `id = ANY(...)` 主键点查判断在册与否，再按最终归属算差集；回查走
+   `(alert_no, roster_no)` 索引，不随清单总量线性增长。
+7. **退订或源库断开也能回查**：`/api/roster/*` 全部只连下游实例，留档是下游自有数据。
+
+回查 `GET /api/roster/lookup?alert_no=...&roster_no=N` 的判定：取该告警
+**版号 N 及之前最近一条进出事件**——最近是 `enter` 即在册、是 `exit` 即不在册、
+无任何事件即从未来过；同时返回完整进出历史（版号 + 进出 + 原因 + 站点 + 时间）。
+
 ---
 
 ## 5. HTTP API 一览
@@ -188,13 +238,17 @@ python3 scripts/trial_run.py --base http://localhost:8000 --reset --outage-drill
 | `GET` | `/api/downstream/subscription` | 当前订阅 + 各站点计数 |
 | `GET` | `/api/downstream/switch-history` | 换订审计 |
 | `GET` | `/api/downstream/sync-log` | 同步/换订日志 |
+| `GET` | `/api/roster/current` | **现行清单版号**（网页顶部显示，只读下游库） |
+| `GET` | `/api/roster/versions` | 清单版号流水（V1 基线 + 同步/换订） |
+| `GET` | `/api/roster/lookup?alert_no=&roster_no=` | **在册回查**：该版是否在册 + 此前每次进出的版号与原因 |
+| `POST` | `/api/admin/archive-failure` | 演练：下一次留档在事务内失败（仅 `ALLOW_RESET=1`） |
 | `POST` | `/api/subscription/switch` | 原子换订：`{"site_codes":["RIVERSIDE","WEST"],"inject_failure":null}` |
 | `POST` | `/api/sync/run` | 立即同步一轮 |
 | `GET` | `/api/sync/status` | 最近同步结果/错误 |
 | `POST` | `/api/admin/reset` | 清空两库并重播样例（仅 `ALLOW_RESET=1`） |
 
-错误码：请求校验失败 `422`；告警不存在 `404`；源库不可达 `502`；
-换订事务失败回滚 `500`；重置接口未启用 `403`。
+错误码：请求校验失败 `422`；告警不存在 `404`；版号尚不存在 `404`；
+源库不可达 `502`；换订/留档事务失败回滚 `500`；重置/演练接口未启用 `403`。
 
 ---
 
@@ -225,10 +279,11 @@ python3 scripts/trial_run.py --base http://localhost:8000 --reset --outage-drill
 │   ├── seed.py               # 重叠站点样例与重置
 │   ├── source_store.py       # 源告警登记/改派/撤销 + outbox
 │   ├── downstream_store.py   # 下游查询/订阅/审计只读访问
-│   ├── sync.py               # 增量同步、原子换订、后台线程、串行锁
+│   ├── roster.py             # 清单版号留档、净进出计算、在册回查（只读下游库）
+│   ├── sync.py               # 增量同步、原子换订、V1 引导、后台线程、串行锁
 │   └── static/               # 控制台 index.html / app.js / styles.css
 ├── scripts/
-│   └── trial_run.py          # 58 项断言端到端试跑（含停源库演练）
+│   └── trial_run.py          # 74 项断言端到端试跑（含留档回查与停源库演练）
 └── docs/
     ├── TEST_REPORT.md        # 交付核对与实测报告
     └── evidence/             # 最近一次实测完整输出与结构化结果

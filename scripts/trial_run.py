@@ -423,6 +423,91 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             rep.check("换订后增量核对", False, str(exc))
 
+        # ---------- 7. 清单版号留档与在册回查 ----------
+        rep.section("阶段 7：清单版号留档、在册回查与进出原因（含对账）")
+        try:
+            cur = http.get("/api/roster/current").json()["current"]
+            rep.check("现行版号接口返回有效版号",
+                      cur is not None and int(cur["roster_no"]) >= 1,
+                      f"current={cur and cur['roster_no']}")
+            current_no = int(cur["roster_no"])
+
+            vlist = http.get("/api/roster/versions?limit=200").json()["items"]
+            vmap = {int(v["roster_no"]): v for v in vlist}
+            nos = sorted(vmap)
+            rep.check("版号从 1 起严格递增无缺号", nos == list(range(1, len(nos) + 1)), str(nos))
+            reasons = {v["reason"] for v in vlist}
+            rep.check("版号原因仅 baseline/sync/switch",
+                      reasons <= {"baseline", "sync", "switch"}, str(reasons))
+            baseline_versions = [v for v in vlist if v["reason"] == "baseline"]
+            rep.check("恰有一个首版基线 V1",
+                      len(baseline_versions) == 1 and int(baseline_versions[0]["roster_no"]) == 1
+                      and baseline_versions[0]["enters"] >= 1,
+                      f"baselines={[v['roster_no'] for v in baseline_versions]}")
+            rep.check("存在成功换订产生的 switch 版号",
+                      any(v["reason"] == "switch" for v in vlist))
+
+            ds_count = http.get("/api/downstream/alerts").json()["count"]
+            rep.check("现行版号清单条数与下游实存一致",
+                      int(vmap[current_no]["alert_count"]) == ds_count,
+                      f"roster={vmap[current_no]['alert_count']} ds={ds_count}")
+
+            # 全量对账：基线进入数 + 后续每版（进-出）净变化 == 现行清单条数
+            reconciled = int(vmap[1]["enters"]) + sum(
+                int(v["enters"]) - int(v["exits"]) for n, v in vmap.items() if n > 1
+            )
+            rep.check("逐版进出净变化对账等于现行条数", reconciled == ds_count,
+                      f"reconciled={reconciled} ds_count={ds_count}")
+
+            def hist_of(alert_no: str):
+                d = http.get("/api/roster/lookup",
+                             params={"alert_no": alert_no, "roster_no": current_no}).json()
+                return d
+
+            d9 = hist_of("ALM-2026-0009")  # 重叠站点 RIVERSIDE，全程在册
+            rep.check("重叠 0009 现行版在册且从无退出",
+                      d9["on_roster"] is True
+                      and all(h["change_kind"] == "enter" for h in d9["history"]),
+                      str([(h["roster_no"], h["change_kind"]) for h in d9["history"]]))
+
+            d1 = hist_of("ALM-2026-0001")  # 基线在册 -> 换订退出 -> 改派回界进入
+            kinds1 = [h["change_kind"] for h in d1["history"]]
+            rep.check("0001 进出序列为 enter->exit->enter（原因含 baseline/switch/sync）",
+                      kinds1 == ["enter", "exit", "enter"]
+                      and {h["reason"] for h in d1["history"]} <= {"baseline", "switch", "sync"},
+                      str([(h["roster_no"], h["change_kind"], h["reason"]) for h in d1["history"]]))
+            rep.check("0001 现行版在册（改派回 RIVERSIDE 后）", d1["on_roster"] is True)
+
+            d4 = hist_of("ALM-2026-0004")  # 换订进入，随后撤销，仍在 WEST 辖区
+            rep.check("已撤销但仍在辖区的 0004 现行版在册", d4["on_roster"] is True,
+                      d4["message"])
+            d7 = hist_of("ALM-2026-0007")  # 重叠站点撤销
+            rep.check("重叠撤销的 0007 仍在册（撤销不算退出）", d7["on_roster"] is True)
+
+            d_never = http.get("/api/roster/lookup",
+                               params={"alert_no": "ALM-NEVER-EXIST-999",
+                                       "roster_no": current_no}).json()
+            rep.check("从未来过的告警回查为不在册且历史为空",
+                      d_never["verifiable"] is True and d_never["on_roster"] is False
+                      and d_never["history"] == [], d_never["message"])
+
+            d0 = http.get("/api/roster/lookup",
+                          params={"alert_no": "ALM-2026-0009", "roster_no": 0}).json()
+            rep.check("版号 0 早于首版 -> 不可核实",
+                      d0["verifiable"] is False and d0["on_roster"] is None, d0["message"])
+
+            r_future = http.get("/api/roster/lookup",
+                                params={"alert_no": "ALM-2026-0009",
+                                        "roster_no": current_no + 1})
+            rep.check("尚不存在的未来版号返回 404", r_future.status_code == 404,
+                      f"HTTP {r_future.status_code}")
+
+            # 回查只依赖下游库：响应里能给出首版/现行版号等元信息
+            rep.check("回查结果含首版与现行版号元信息",
+                      d9["first_roster_no"] == 1 and d9["current_roster_no"] == current_no)
+        except Exception as exc:  # noqa: BLE001
+            rep.check("清单版号留档回查", False, str(exc))
+
     rc = rep.summary()
     if args.json_out:
         Path(args.json_out).write_text(

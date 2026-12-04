@@ -273,3 +273,24 @@ textarea { resize: vertical; }
   display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   color: var(--muted); font-size: 12px; padding: 10px 4px 0;
 }
+
+/* ---------- 清单版号回查 ---------- */
+.lookup-form {
+  display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 10px; align-items: center;
+}
+@media (max-width: 900px) { .lookup-form { grid-template-columns: 1fr; } }
+.lookup-history { margin-top: 14px; }
+.lookup-history-title { font-size: 13.5px; color: #39445a; margin-bottom: 8px; }
+.pill.enter { background: #e6f7ee; color: #0f7a43; }
+.pill.exit { background: #fdecec; color: #b3261e; }
+.pill.baseline, .pill.reason-baseline { background: #eef2ff; color: #2746c8; }
+.pill.sync, .pill.reason-sync { background: #e8f1fd; color: #1c5fa8; }
+.pill.switch, .pill.reason-switch { background: #f3ecff; color: #6d28d9; }
+.roster-verdict {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-weight: 700; font-size: 14px; margin-bottom: 6px;
+}
+.roster-verdict.in { color: #0f7a43; }
+.roster-verdict.out { color: #b3261e; }
+.roster-verdict.unknown { color: var(--warn); }
+.roster-meta-line { font-size: 12.5px; color: var(--muted); margin-top: 4px; }

@@ -38,6 +38,13 @@ function statusPill(s) {
 function resultPill(r) {
   return `<span class="pill ${esc(r)}">${r === "committed" ? "已提交" : "失败回滚"}</span>`;
 }
+function rosterReasonPill(reason) {
+  const map = { baseline: "V1 基线", sync: "同步批次", switch: "换订" };
+  return `<span class="pill reason-${esc(reason)}">${esc(map[reason] || reason)}</span>`;
+}
+function changeKindPill(kind) {
+  return `<span class="pill ${esc(kind)}">${kind === "enter" ? "进入 enter" : "退出 exit"}</span>`;
+}
 
 let toastTimer = null;
 function toast(msg, kind = "") {
@@ -309,10 +316,123 @@ async function loadLog() {
   }
 }
 
+/* ---------------- 清单版号：现行版号 + 流水 + 在册回查 ---------------- */
+
+async function loadCurrentRoster() {
+  try {
+    const data = await api("/api/roster/current");
+    const cur = data.current;
+    const badge = $("healthRoster");
+    const pill = $("currentRosterPill");
+    if (!cur) {
+      badge.textContent = "现行版号：未建立";
+      badge.className = "badge badge-muted";
+      pill.textContent = "现行 —";
+      return;
+    }
+    badge.textContent = `现行版号：V${cur.roster_no}（${cur.reason === "baseline" ? "基线" : cur.reason === "sync" ? "同步" : "换订"}）`;
+    badge.className = "badge ok";
+    pill.textContent = `现行 V${cur.roster_no} · ${cur.alert_count} 条`;
+  } catch (_) {
+    $("healthRoster").textContent = "现行版号：读取失败";
+    $("healthRoster").className = "badge badge-muted";
+  }
+}
+
+async function loadRosterVersions() {
+  const tbody = $("rosterVersionsTbody");
+  try {
+    const data = await api("/api/roster/versions?limit=50");
+    if (!data.items.length) {
+      tbody.innerHTML = `<tr class="empty-row"><td colspan="7">尚无清单版号（等待首轮同步建立 V1）</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.items.map((v) => `
+      <tr>
+        <td><code>V${esc(v.roster_no)}</code></td>
+        <td>${rosterReasonPill(v.reason)}</td>
+        <td>${(v.site_codes || []).map((s) => `<span class="site-tag">${esc(s)}</span>`).join(" ")}</td>
+        <td>${esc(v.alert_count)}</td>
+        <td><span class="pill enter">+${esc(v.enters)}</span></td>
+        <td><span class="pill exit">-${esc(v.exits)}</span></td>
+        <td>${fmtTime(v.created_at)}</td>
+      </tr>`).join("");
+  } catch (err) {
+    tbody.innerHTML = `<tr class="empty-row"><td colspan="7" style="color:#b3261e">读取版号流水失败：${esc(err.message)}</td></tr>`;
+  }
+}
+
+function renderLookupResult(data) {
+  const box = $("lookupResult");
+  const histTbody = $("lookupHistoryTbody");
+  box.classList.remove("hidden");
+
+  if (!data.verifiable) {
+    box.className = "result-box err";
+    box.innerHTML = `
+      <div class="roster-verdict unknown">⚠ 无法核实</div>
+      <div>${esc(data.message)}</div>
+      <div class="roster-meta-line">首版 V${esc(data.first_roster_no)} · 现行 V${esc(data.current_roster_no)}</div>`;
+  } else if (data.on_roster) {
+    box.className = "result-box ok";
+    box.innerHTML = `
+      <div class="roster-verdict in">✓ 在册</div>
+      <div>${esc(data.message)}</div>
+      <div class="roster-meta-line">查询版号 V${esc(data.query_roster_no)} · 首版 V${esc(data.first_roster_no)} · 现行 V${esc(data.current_roster_no)}</div>`;
+  } else {
+    box.className = "result-box err";
+    box.innerHTML = `
+      <div class="roster-verdict out">✗ 不在册</div>
+      <div>${esc(data.message)}</div>
+      <div class="roster-meta-line">查询版号 V${esc(data.query_roster_no)} · 首版 V${esc(data.first_roster_no)} · 现行 V${esc(data.current_roster_no)}</div>`;
+  }
+
+  const history = data.history || [];
+  if (!history.length) {
+    histTbody.innerHTML = `<tr class="empty-row"><td colspan="6">该告警没有任何进出清单记录（从未进入下游）</td></tr>`;
+    return;
+  }
+  histTbody.innerHTML = history.map((e) => `
+    <tr>
+      <td><code>V${esc(e.roster_no)}</code></td>
+      <td>${changeKindPill(e.change_kind)}</td>
+      <td>${rosterReasonPill(e.reason)}</td>
+      <td><span class="site-tag">${esc(e.site_code)}</span></td>
+      <td>${fmtTime(e.created_at)}</td>
+      <td class="wrap-cell" style="white-space:normal">${esc(e.detail || "")}</td>
+    </tr>`).join("");
+}
+
+$("rosterLookupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const alertNo = $("lookupAlertNo").value.trim();
+  const rosterNo = $("lookupRosterNo").value.trim();
+  const box = $("lookupResult");
+  if (!alertNo || !rosterNo) return;
+  box.className = "result-box";
+  box.classList.remove("hidden");
+  box.textContent = "正在查询下游留档…";
+  try {
+    const params = new URLSearchParams({ alert_no: alertNo, roster_no: rosterNo });
+    const data = await api(`/api/roster/lookup?${params}`);
+    renderLookupResult(data);
+  } catch (err) {
+    box.className = "result-box err";
+    box.textContent = `回查失败：${err.message}`;
+    $("lookupHistoryTbody").innerHTML =
+      `<tr class="empty-row"><td colspan="6">查询未完成</td></tr>`;
+  }
+});
+
+$("btnRosterVersionsRefresh").addEventListener("click", loadRosterVersions);
+
 /* ---------------- 动作 ---------------- */
 
 async function refreshAll() {
-  await Promise.allSettled([loadSubscription(), loadDownstream(), loadSource(), loadSourceSites(), loadHistory(), loadLog(), loadHealth()]);
+  await Promise.allSettled([
+    loadSubscription(), loadDownstream(), loadSource(), loadSourceSites(),
+    loadHistory(), loadLog(), loadHealth(), loadCurrentRoster(), loadRosterVersions(),
+  ]);
 }
 
 $("createForm").addEventListener("submit", async (e) => {
@@ -401,7 +521,7 @@ $("btnSyncNow").addEventListener("click", async () => {
   try {
     const r = await api("/api/sync/run", { method: "POST" });
     toast(`同步完成：处理 ${r.processed_changes || 0} 条变更`, "ok");
-    await Promise.allSettled([loadSyncStatus(), loadSubscription(), loadDownstream(), loadLog()]);
+    await Promise.allSettled([loadSyncStatus(), loadSubscription(), loadDownstream(), loadLog(), loadCurrentRoster(), loadRosterVersions()]);
   } catch (err) {
     toast(`同步失败：${err.message}`, "err");
     await loadSyncStatus();
@@ -467,12 +587,14 @@ $("srcFilterQ").addEventListener("input", () => { clearTimeout(srcQTimer); srcQT
 setInterval(() => {
   loadHealth();
   loadSyncStatus();
+  loadCurrentRoster();
 }, 5000);
 setInterval(() => {
   if ($("dsAuto").checked) loadDownstream();
 }, 5000);
 setInterval(loadSubscription, 10000);
 setInterval(loadHistory, 15000);
+setInterval(loadRosterVersions, 15000);
 
 /* ---------------- 初始化 ---------------- */
 

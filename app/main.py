@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from . import downstream_store, source_store, sync
+from . import downstream_store, roster, source_store, sync
 from .config import settings
 from .db import ping
 from .errors import DutyError
@@ -59,6 +59,12 @@ async def lifespan(_: FastAPI):
     if settings.seed_on_start:
         info = seed_all()
         logger.info("seed ensured: %s", info)
+    # 启动引导：首轮同步让下游实存清单成形，并建立清单版号 V1 基线
+    try:
+        boot = sync.bootstrap_first_roster()
+        logger.info("startup bootstrap done: %s", boot)
+    except Exception:  # noqa: BLE001 - 引导失败不应阻止启动，后台会继续重试
+        logger.exception("startup bootstrap failed; background loop will retry")
     sync.start_background_sync()
     logger.info("duty-desk web ready")
     try:
@@ -224,6 +230,51 @@ def downstream_switch_history(limit: int = Query(default=20, ge=1, le=100)) -> d
 @app.get("/api/downstream/sync-log", tags=["downstream"])
 def downstream_sync_log(limit: int = Query(default=30, ge=1, le=100)) -> dict[str, Any]:
     return {"items": downstream_store.sync_log(limit)}
+
+
+# ---------------- 清单版号留档与在册回查（只读下游实例，源库断开仍可用） ----------------
+
+@app.get("/api/roster/current", tags=["roster"])
+def roster_current() -> dict[str, Any]:
+    """现行清单版号（网页顶部显示）。"""
+    return {"current": roster.get_current_roster()}
+
+
+@app.get("/api/roster/versions", tags=["roster"])
+def roster_versions(limit: int = Query(default=30, ge=1, le=200)) -> dict[str, Any]:
+    """清单版号流水：V1 基线 + 每次成功同步批次/换订。"""
+    return {"items": roster.list_versions(limit)}
+
+
+@app.get("/api/roster/lookup", tags=["roster"])
+def roster_lookup(
+    alert_no: str = Query(min_length=1, max_length=40),
+    roster_no: int = Query(),
+) -> dict[str, Any]:
+    """查某告警在指定版号是否在册，并列出此前每次进出清单的版号与原因。
+
+    版号早于首版时 verifiable=false、on_roster=null；版号尚不存在返回 404。
+    """
+    try:
+        return roster.lookup_membership(alert_no, roster_no)
+    except LookupError as exc:
+        raise DutyError(str(exc), status_code=404) from exc
+
+
+class ArchiveFailIn(BaseModel):
+    armed: bool = True
+
+
+@app.post("/api/admin/archive-failure", tags=["admin"])
+def admin_archive_failure(body: ArchiveFailIn) -> dict[str, Any]:
+    """演练钩子：让下一次清单留档在事务内失败（验证同批回滚语义）。仅 ALLOW_RESET=1。"""
+    if not settings.allow_reset:
+        raise DutyError("演练接口未启用（设置 ALLOW_RESET=1 后可用）", status_code=403)
+    if body.armed:
+        roster.arm_archive_failure()
+        return {"ok": True, "armed": True,
+                "message": "已武装：下一次同步/换订的留档写入将在事务内失败，整批回滚"}
+    return {"ok": True, "armed": False, "message": "已撤消防故障注入"}
 
 
 # ---------------- 换订与同步 ----------------

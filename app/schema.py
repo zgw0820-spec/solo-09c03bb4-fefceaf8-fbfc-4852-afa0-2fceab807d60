@@ -15,6 +15,12 @@ alerts          下游实存告警：始终是“当前订阅范围”的物化�
                 换订时在一个事务内 DELETE + 批量 INSERT 整体替换。
 switch_history  换订审计（成功/失败都记录）。
 sync_log        同步批次与换订动作日志。
+roster_versions 清单版号流水（留档）：V1 为启用时下游实存清单基线；此后每个
+                有变更的成功同步批次、每次成功换订各产生一个新版号，与对应的
+                清单变更在同一个数据库事务里提交。
+roster_membership 告警在清单中的进出事件流（留档）：每个版号只记录本批净变化
+                （enter/exit）。撤销但仍在本辖区、原样重写、批内中间状态都不
+                产生事件。按 (alert_no, roster_no) 走索引回查，不扫整张清单。
 """
 
 from __future__ import annotations
@@ -107,6 +113,34 @@ DOWNSTREAM_DDL: list[str] = [
         created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS roster_versions (
+        roster_no     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        reason        TEXT NOT NULL CHECK (reason IN ('baseline','sync','switch')),
+        trigger_ref   BIGINT,
+        site_codes    TEXT[] NOT NULL,
+        alert_count   INTEGER NOT NULL DEFAULT 0,
+        enters        INTEGER NOT NULL DEFAULT 0,
+        exits         INTEGER NOT NULL DEFAULT 0,
+        detail        TEXT,
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_roster_versions_created ON roster_versions (created_at)",
+    """
+    CREATE TABLE IF NOT EXISTS roster_membership (
+        id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        roster_no   BIGINT NOT NULL REFERENCES roster_versions(roster_no),
+        alert_id    UUID NOT NULL,
+        alert_no    TEXT NOT NULL,
+        change_kind TEXT NOT NULL CHECK (change_kind IN ('enter','exit')),
+        reason      TEXT NOT NULL CHECK (reason IN ('baseline','sync','switch')),
+        site_code   TEXT NOT NULL,
+        detail      TEXT,
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_roster_membership_lookup ON roster_membership (alert_no, roster_no)",
 ]
 
 

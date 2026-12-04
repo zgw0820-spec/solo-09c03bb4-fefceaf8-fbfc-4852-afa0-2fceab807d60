@@ -1,6 +1,6 @@
 {
-  "run_id": "000918",
-  "passed": 58,
+  "run_id": "043639",
+  "passed": 74,
   "failed": 0,
   "checks": [
     {
@@ -39,9 +39,9 @@
       "detail": "('RIVERSIDE', 'active')"
     },
     {
-      "name": "登记新源告警 ALM-TRIAL-000918-NEW",
+      "name": "登记新源告警 ALM-TRIAL-043639-NEW",
       "ok": true,
-      "detail": "HTTP 201 {\"ok\":true,\"alert\":{\"id\":\"79f16590-9fc1-41ac-b328-b883f89d3252\",\"alert_no\":\"ALM-TRIAL-000918-NEW\",\"site_code\":\"RIVERSIDE\",\"title\":\"准备期间新登记的滨江告警\",\"severity\":\"cri"
+      "detail": "HTTP 201 {\"ok\":true,\"alert\":{\"id\":\"9df4a0bd-e955-43fc-8888-8cfbeeeca912\",\"alert_no\":\"ALM-TRIAL-043639-NEW\",\"site_code\":\"RIVERSIDE\",\"title\":\"准备期间新登记的滨江告警\",\"severity\":\"cri"
     },
     {
       "name": "改派 ALM-2026-0003 -> WEST",
@@ -86,7 +86,7 @@
     {
       "name": "准备期后下游旧清单恰为 6 条且状态正确",
       "ok": true,
-      "detail": "实际={\"ALM-2026-0001\": [\"EAST\", \"active\"], \"ALM-2026-0005\": [\"EAST\", \"revoked\"], \"ALM-2026-0002\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-000918-NEW\": [\"RIVERSIDE\", \"active\"]}"
+      "detail": "实际={\"ALM-2026-0001\": [\"EAST\", \"active\"], \"ALM-2026-0005\": [\"EAST\", \"revoked\"], \"ALM-2026-0002\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-043639-NEW\": [\"RIVERSIDE\", \"active\"]}"
     },
     {
       "name": "改派越界：0003/0008 已从旧范围清单删除",
@@ -131,7 +131,7 @@
     {
       "name": "失败后下游清单仍是准备期旧清单（6 条）",
       "ok": true,
-      "detail": "实际={\"ALM-2026-0001\": [\"EAST\", \"active\"], \"ALM-2026-0005\": [\"EAST\", \"revoked\"], \"ALM-2026-0002\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-000918-NEW\": [\"RIVERSIDE\", \"active\"]}"
+      "detail": "实际={\"ALM-2026-0001\": [\"EAST\", \"active\"], \"ALM-2026-0005\": [\"EAST\", \"revoked\"], \"ALM-2026-0002\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-043639-NEW\": [\"RIVERSIDE\", \"active\"]}"
     },
     {
       "name": "换订审计记录了 failed",
@@ -171,12 +171,12 @@
     {
       "name": "源库恢复后同步恢复 200",
       "ok": true,
-      "detail": "HTTP 200 {\"ok\":true,\"processed_changes\":0,\"upserted\":0,\"deleted\":0,\"cursor\":15,\"batches\":0,\"scope_sites\":[\"EAST\",\"RIVERSIDE\"],\"duration_ms\":22}"
+      "detail": "HTTP 200 {\"ok\":true,\"processed_changes\":0,\"upserted\":0,\"deleted\":0,\"cursor\":15,\"batches\":0,\"roster_versions_created\":0,\"current_roster_no\":2,\"scope_sites\":[\"EAST\",\"RIVER"
     },
     {
       "name": "换订请求返回 200",
       "ok": true,
-      "detail": "HTTP 200 {\"ok\":true,\"generation\":2,\"old_sites\":[\"EAST\",\"RIVERSIDE\"],\"new_sites\":[\"RIVERSIDE\",\"WEST\"],\"alert_count\":8,\"snapshot_cursor\":15,\"injected_failure\":null,\"alerts\":[{\"id\":\"ee713510-3509-5bb9-9840-97c9b5869bba\",\"alert_no\":\"ALM-2026-0002\",\"site_code\":\"RIVERSIDE\",\"title\":\"滨江泵站液位超限\",\"severity\":\"critical\","
+      "detail": "HTTP 200 {\"ok\":true,\"generation\":2,\"roster_no\":3,\"old_sites\":[\"EAST\",\"RIVERSIDE\"],\"new_sites\":[\"RIVERSIDE\",\"WEST\"],\"alert_count\":8,\"snapshot_cursor\":15,\"injected_failure\":null,\"alerts\":[{\"id\":\"ee713510-3509-5bb9-9840-97c9b5869bba\",\"alert_no\":\"ALM-2026-0002\",\"site_code\":\"RIVERSIDE\",\"title\":\"滨江泵站液位超限\",\"severit"
     },
     {
       "name": "响应清单条数=8",
@@ -206,7 +206,7 @@
     {
       "name": "下游清单恰为新辖区完整 8 条",
       "ok": true,
-      "detail": "实际={\"ALM-2026-0002\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-000918-NEW\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0003\": [\"WEST\", \"active\"], \"ALM-2026-0004\": [\"WEST\", \"active\"], \"ALM-2026-0006\": [\"WEST\", \"revoked\"], \"ALM-2026-0008\": [\"WEST\", \"active\"]}"
+      "detail": "实际={\"ALM-2026-0002\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-043639-NEW\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0003\": [\"WEST\", \"active\"], \"ALM-2026-0004\": [\"WEST\", \"active\"], \"ALM-2026-0006\": [\"WEST\", \"revoked\"], \"ALM-2026-0008\": [\"WEST\", \"active\"]}"
     },
     {
       "name": "切换前改派 0003/0008 已体现在新站点",
@@ -239,7 +239,7 @@
       "detail": "latest=2 committed"
     },
     {
-      "name": "换订后登记 ALM-TRIAL-000918-EAST @EAST",
+      "name": "换订后登记 ALM-TRIAL-043639-EAST @EAST",
       "ok": true,
       "detail": "HTTP 201"
     },
@@ -261,7 +261,7 @@
     {
       "name": "新范围增量后清单恰为 9 条且状态/站点正确",
       "ok": true,
-      "detail": "实际={\"ALM-2026-0001\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-000918-NEW\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0002\": [\"WEST\", \"active\"], \"ALM-2026-0003\": [\"WEST\", \"active\"], \"ALM-2026-0004\": [\"WEST\", \"revoked\"], \"ALM-2026-0006\": [\"WEST\", \"revoked\"], \"ALM-2026-0008\": [\"WEST\", \"active\"]}"
+      "detail": "实际={\"ALM-2026-0001\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-043639-NEW\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0002\": [\"WEST\", \"active\"], \"ALM-2026-0003\": [\"WEST\", \"active\"], \"ALM-2026-0004\": [\"WEST\", \"revoked\"], \"ALM-2026-0006\": [\"WEST\", \"revoked\"], \"ALM-2026-0008\": [\"WEST\", \"active\"]}"
     },
     {
       "name": "新范围外登记的 EAST 告警未进入下游",
@@ -291,7 +291,87 @@
     {
       "name": "手动同步一轮成功",
       "ok": true,
-      "detail": "HTTP 200 {\"ok\":true,\"processed_changes\":0,\"upserted\":0,\"deleted\":0,\"cursor\":19,\"batches\":0,\"scope_sites\":[\"RIVERSIDE\",\"WEST\"],\"duration_ms\":8}"
+      "detail": "HTTP 200 {\"ok\":true,\"processed_changes\":0,\"upserted\":0,\"deleted\":0,\"cursor\":19,\"batches\":0,\"roster_versions_created\":0,\"current_roster_no\":4,\"scope_sites\":[\"RIVERSIDE\",\""
+    },
+    {
+      "name": "现行版号接口返回有效版号",
+      "ok": true,
+      "detail": "current=4"
+    },
+    {
+      "name": "版号从 1 起严格递增无缺号",
+      "ok": true,
+      "detail": "[1, 2, 3, 4]"
+    },
+    {
+      "name": "版号原因仅 baseline/sync/switch",
+      "ok": true,
+      "detail": "{'switch', 'baseline', 'sync'}"
+    },
+    {
+      "name": "恰有一个首版基线 V1",
+      "ok": true,
+      "detail": "baselines=[1]"
+    },
+    {
+      "name": "存在成功换订产生的 switch 版号",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "现行版号清单条数与下游实存一致",
+      "ok": true,
+      "detail": "roster=9 ds=9"
+    },
+    {
+      "name": "逐版进出净变化对账等于现行条数",
+      "ok": true,
+      "detail": "reconciled=9 ds_count=9"
+    },
+    {
+      "name": "重叠 0009 现行版在册且从无退出",
+      "ok": true,
+      "detail": "[(1, 'enter')]"
+    },
+    {
+      "name": "0001 进出序列为 enter->exit->enter（原因含 baseline/switch/sync）",
+      "ok": true,
+      "detail": "[(1, 'enter', 'baseline'), (3, 'exit', 'switch'), (4, 'enter', 'sync')]"
+    },
+    {
+      "name": "0001 现行版在册（改派回 RIVERSIDE 后）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "已撤销但仍在辖区的 0004 现行版在册",
+      "ok": true,
+      "detail": "ALM-2026-0004 在 V4 在册（最近一次进出：V3 enter，原因 switch）"
+    },
+    {
+      "name": "重叠撤销的 0007 仍在册（撤销不算退出）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "从未来过的告警回查为不在册且历史为空",
+      "ok": true,
+      "detail": "截至 V4，ALM-NEVER-EXIST-999 从未进入过下游清单（不在册）"
+    },
+    {
+      "name": "版号 0 早于首版 -> 不可核实",
+      "ok": true,
+      "detail": "V0 早于首版 V1，该版在册状态无法核实"
+    },
+    {
+      "name": "尚不存在的未来版号返回 404",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "回查结果含首版与现行版号元信息",
+      "ok": true,
+      "detail": ""
     }
   ]
 }

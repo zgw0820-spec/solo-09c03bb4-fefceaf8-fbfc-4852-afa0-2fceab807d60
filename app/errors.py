@@ -27,3 +27,9 @@ class SwitchFailed(DutyError):
     """下游换订事务失败并已回滚。"""
 
     status_code = 500
+
+
+class ArchiveFailed(DutyError):
+    """清单版号留档失败：所在同步/换订事务已整体回滚，清单/订阅/水位均未变。"""
+
+    status_code = 500

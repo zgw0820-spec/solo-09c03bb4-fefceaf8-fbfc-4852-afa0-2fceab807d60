@@ -1,0 +1,98 @@
+
+========================================================================
+阶段 0：等待网页与两库就绪
+========================================================================
+  [PASS] 网页 /api/health 可访问 —— status=ok
+  [PASS] 首页 HTML 可访问 —— HTTP 200
+  [PASS] 前端静态资源 /static/app.js 可访问 —— HTTP 200
+  [PASS] 调用 /api/admin/reset 重置样例 —— HTTP 200 {"wiped":true,"seed":{"seeded_source_alerts":9,"created_subscription":true,"old_sites":["EAST","RIVERSIDE"],"new_sites":["RIVERSIDE","WEST"],"overlap_sites":["RIVERSIDE"]},"sync":{"ok":true,"processed
+
+========================================================================
+阶段 1：基线 —— 下游按旧辖区 [EAST, RIVERSIDE] 同步
+========================================================================
+  [PASS] 初始订阅站点为旧辖区 —— sites=['EAST', 'RIVERSIDE'] generation=1
+  [PASS] 旧范围初始清单含 7 条种子告警 —— 实际 7 条：['ALM-2026-0001', 'ALM-2026-0002', 'ALM-2026-0003', 'ALM-2026-0005', 'ALM-2026-0007', 'ALM-2026-0008', 'ALM-2026-0009']
+  [PASS] 重叠站点 ALM-2026-0002 已在下游 —— ('RIVERSIDE', 'active')
+
+========================================================================
+阶段 2：准备期源库照常写入（登记/改派/撤销），下游继续同步旧辖区
+========================================================================
+  [PASS] 登记新源告警 ALM-TRIAL-000918-NEW —— HTTP 201 {"ok":true,"alert":{"id":"79f16590-9fc1-41ac-b328-b883f89d3252","alert_no":"ALM-TRIAL-000918-NEW","site_code":"RIVERSIDE","title":"准备期间新登记的滨江告警","severity":"cri
+  [PASS] 改派 ALM-2026-0003 -> WEST —— HTTP 200
+  [PASS] 改派 ALM-2026-0008 -> WEST —— HTTP 200
+  [PASS] 撤销 ALM-2026-0005 —— HTTP 200
+  [PASS] 撤销 ALM-2026-0007 —— HTTP 200
+  [PASS] 撤销 ALM-2026-0006 —— HTTP 200
+  [PASS] 源库：0003 已改派到 WEST —— ('WEST', 'active')
+  [PASS] 源库：0008 已改派到 WEST —— ('WEST', 'active')
+  [PASS] 源库：0006 已撤销（新辖区站点） —— ('WEST', 'revoked')
+  [PASS] 准备期后下游旧清单恰为 6 条且状态正确 —— 实际={"ALM-2026-0001": ["EAST", "active"], "ALM-2026-0005": ["EAST", "revoked"], "ALM-2026-0002": ["RIVERSIDE", "active"], "ALM-2026-0007": ["RIVERSIDE", "revoked"], "ALM-2026-0009": ["RIVERSIDE", "active"], "ALM-TRIAL-000918-NEW": ["RIVERSIDE", "active"]}
+  [PASS] 改派越界：0003/0008 已从旧范围清单删除
+  [PASS] 旧辖区撤销 0005 以 revoked 镜像保留
+  [PASS] 重叠撤销 0007 以 revoked 镜像保留
+  [PASS] 准备期新登记的重叠告警已同步
+
+========================================================================
+阶段 3：失败演练 A —— 换订事务故障注入，必须回滚并维持旧订阅
+========================================================================
+  [PASS] 注入故障换订返回 500 —— HTTP 500
+  [PASS] 错误信息说明已回滚/旧订阅维持 —— 换订事务已回滚（故障注入演练），下游仍维持旧订阅 ['EAST', 'RIVERSIDE'] 与旧清单。原始错误：RuntimeError: inject_failure=downstream_commit：模拟下游换订事务在提交前失败
+  [PASS] 失败后订阅站点仍是旧辖区 —— sites=['EAST', 'RIVERSIDE']
+  [PASS] 失败后代次未增加 —— gen=1 expected=1
+  [PASS] 失败后下游清单仍是准备期旧清单（6 条） —— 实际={"ALM-2026-0001": ["EAST", "active"], "ALM-2026-0005": ["EAST", "revoked"], "ALM-2026-0002": ["RIVERSIDE", "active"], "ALM-2026-0007": ["RIVERSIDE", "revoked"], "ALM-2026-0009": ["RIVERSIDE", "active"], "ALM-TRIAL-000918-NEW": ["RIVERSIDE", "active"]}
+  [PASS] 换订审计记录了 failed —— latest=[(2, 'failed')]
+
+========================================================================
+阶段 4：失败演练 B —— 停止源库实例，换订失败但下游可查
+========================================================================
+  $ /tmp/duty-lab/pgroot/usr/lib/postgresql/15/bin/pg_ctl -D /tmp/duty-lab/pgdata-source stop -m fast
+    waiting for server to shut down.... done
+    server stopped
+  [PASS] 健康检查显示源库断开
+  [PASS] 源库断开时换订返回 502 —— HTTP 502 {"detail":"读取源库新辖区完整清单失败，换订已中止，旧订阅 ['EAST', 'RIVERSIDE'] 保持不变。原因：OperationalError: connection failed: connection to server at \"127.0.0.1\", port 55432 failed: 
+  [PASS] 源库中断期间旧订阅保持 —— sites=['EAST', 'RIVERSIDE']
+  [PASS] 源库断开时下游告警查询仍 200 且数据完整 —— HTTP 200 count=6
+  [PASS] 源库断开时手动同步返回 502 —— HTTP 502
+  -- 恢复源库实例 --
+  $ /tmp/duty-lab/pgroot/usr/lib/postgresql/15/bin/pg_ctl -D /tmp/duty-lab/pgdata-source -l /tmp/duty-lab/logs/pg-source.log start
+    waiting for server to start.... done
+    server started
+  [PASS] 源库已恢复且健康检查通过
+  [PASS] 源库恢复后同步恢复 200 —— HTTP 200 {"ok":true,"processed_changes":0,"upserted":0,"deleted":0,"cursor":15,"batches":0,"scope_sites":["EAST","RIVERSIDE"],"duration_ms":22}
+
+========================================================================
+阶段 5：正式换订到新辖区 [RIVERSIDE, WEST]（重叠站点 RIVERSIDE）
+========================================================================
+  [PASS] 换订请求返回 200 —— HTTP 200 {"ok":true,"generation":2,"old_sites":["EAST","RIVERSIDE"],"new_sites":["RIVERSIDE","WEST"],"alert_count":8,"snapshot_cursor":15,"injected_failure":null,"alerts":[{"id":"ee713510-3509-5bb9-9840-97c9b5869bba","alert_no":"ALM-2026-0002","site_code":"RIVERSIDE","title":"滨江泵站液位超限","severity":"critical",
+  [PASS] 响应清单条数=8 —— count=8
+  [PASS] 响应代次 = 旧代次+1 —— gen=2 before=1
+  [PASS] 快照水位 > 0 —— cursor=15
+  [PASS] 订阅行已更新为新站点 —— sites=['RIVERSIDE', 'WEST']
+  [PASS] 订阅代次已推进 —— gen=2
+  [PASS] 下游清单恰为新辖区完整 8 条 —— 实际={"ALM-2026-0002": ["RIVERSIDE", "active"], "ALM-2026-0007": ["RIVERSIDE", "revoked"], "ALM-2026-0009": ["RIVERSIDE", "active"], "ALM-TRIAL-000918-NEW": ["RIVERSIDE", "active"], "ALM-2026-0003": ["WEST", "active"], "ALM-2026-0004": ["WEST", "active"], "ALM-2026-0006": ["WEST", "revoked"], "ALM-2026-0008": ["WEST", "active"]}
+  [PASS] 切换前改派 0003/0008 已体现在新站点
+  [PASS] 切换前撤销 0006/0007 已体现为 revoked
+  [PASS] 重叠站点连续性：0002/0009 换订后仍在 RIVERSIDE
+  [PASS] 旧辖区独有 0001/0005 不在新清单
+  [PASS] 状态过滤：active=6 / revoked=2 —— active=6 revoked=2
+  [PASS] 换订审计最新一条 committed —— latest=2 committed
+
+========================================================================
+阶段 6：换订后按新范围增量同步（越界不入库 / 跨范围正确迁移）
+========================================================================
+  [PASS] 换订后登记 ALM-TRIAL-000918-EAST @EAST —— HTTP 201
+  [PASS] 换订后改派 0002 RIVERSIDE -> WEST
+  [PASS] 换订后撤销 0004
+  [PASS] 换订后改派 0001 EAST -> RIVERSIDE（应拉入）
+  [PASS] 新范围增量后清单恰为 9 条且状态/站点正确 —— 实际={"ALM-2026-0001": ["RIVERSIDE", "active"], "ALM-2026-0007": ["RIVERSIDE", "revoked"], "ALM-2026-0009": ["RIVERSIDE", "active"], "ALM-TRIAL-000918-NEW": ["RIVERSIDE", "active"], "ALM-2026-0002": ["WEST", "active"], "ALM-2026-0003": ["WEST", "active"], "ALM-2026-0004": ["WEST", "revoked"], "ALM-2026-0006": ["WEST", "revoked"], "ALM-2026-0008": ["WEST", "active"]}
+  [PASS] 新范围外登记的 EAST 告警未进入下游
+  [PASS] 0002 跨站点更新为 WEST（行不重复）
+  [PASS] 0004 撤销已同步为 revoked
+  [PASS] 0001 经改派进入重叠站点并出现在下游
+  [PASS] 增量同步不改变订阅范围（仍为新辖区） —— sites=['RIVERSIDE', 'WEST']
+  [PASS] 手动同步一轮成功 —— HTTP 200 {"ok":true,"processed_changes":0,"upserted":0,"deleted":0,"cursor":19,"batches":0,"scope_sites":["RIVERSIDE","WEST"],"duration_ms":8}
+
+########################################################################
+结果：58 通过 / 0 失败
+
+结构化结果已写入 /tmp/duty-lab/trial-result.json

@@ -1,0 +1,75 @@
+# 值班台站点换订与告警同步 —— 双 PostgreSQL 实例 + FastAPI 网页
+#
+# 启动：  docker compose up -d --build
+# 网页：  http://localhost:8000
+# 试跑：  python3 scripts/trial_run.py --reset          # 需先 pip install httpx
+#         python3 scripts/trial_run.py --reset --outage-drill   # 含停源库故障演练
+#
+# 两个数据库是互相独立的 PostgreSQL 实例（两个 service、两个数据卷），
+# 分别对应“源告警库”和“下游副本库”。宿主机还映射了 15432/15433 便于排查。
+
+services:
+  source-db:
+    image: postgres:15
+    container_name: duty-source-db
+    environment:
+      POSTGRES_USER: duty
+      POSTGRES_PASSWORD: duty
+      POSTGRES_DB: source
+    ports:
+      - "15432:5432"
+    volumes:
+      - source-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U duty -d source"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  downstream-db:
+    image: postgres:15
+    container_name: duty-downstream-db
+    environment:
+      POSTGRES_USER: duty
+      POSTGRES_PASSWORD: duty
+      POSTGRES_DB: downstream
+    ports:
+      - "15433:5432"
+    volumes:
+      - downstream-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U duty -d downstream"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: duty-web
+    environment:
+      # 源告警库：值班台登记/改派/撤销都写这里
+      SOURCE_DSN: "postgresql://duty:duty@source-db:5432/source?connect_timeout=5"
+      # 下游副本库：订阅配置与实存告警都在这里
+      DOWNSTREAM_DSN: "postgresql://duty:duty@downstream-db:5432/downstream?connect_timeout=5"
+      SYNC_INTERVAL_SECONDS: "2"
+      SEED_ON_START: "1"
+      # 允许 /api/admin/reset 重置演示数据（试跑脚本 --reset 使用）
+      ALLOW_RESET: "1"
+    ports:
+      - "8000:8000"
+    depends_on:
+      source-db:
+        condition: service_healthy
+      downstream-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  source-pgdata:
+  downstream-pgdata:

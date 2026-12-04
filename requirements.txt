@@ -1,0 +1,4 @@
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+psycopg[binary]==3.3.9
+httpx==0.29.0

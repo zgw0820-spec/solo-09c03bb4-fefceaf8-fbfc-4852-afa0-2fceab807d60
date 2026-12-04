@@ -1,0 +1,297 @@
+{
+  "run_id": "000918",
+  "passed": 58,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "网页 /api/health 可访问",
+      "ok": true,
+      "detail": "status=ok"
+    },
+    {
+      "name": "首页 HTML 可访问",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "前端静态资源 /static/app.js 可访问",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "调用 /api/admin/reset 重置样例",
+      "ok": true,
+      "detail": "HTTP 200 {\"wiped\":true,\"seed\":{\"seeded_source_alerts\":9,\"created_subscription\":true,\"old_sites\":[\"EAST\",\"RIVERSIDE\"],\"new_sites\":[\"RIVERSIDE\",\"WEST\"],\"overlap_sites\":[\"RIVERSIDE\"]},\"sync\":{\"ok\":true,\"processed"
+    },
+    {
+      "name": "初始订阅站点为旧辖区",
+      "ok": true,
+      "detail": "sites=['EAST', 'RIVERSIDE'] generation=1"
+    },
+    {
+      "name": "旧范围初始清单含 7 条种子告警",
+      "ok": true,
+      "detail": "实际 7 条：['ALM-2026-0001', 'ALM-2026-0002', 'ALM-2026-0003', 'ALM-2026-0005', 'ALM-2026-0007', 'ALM-2026-0008', 'ALM-2026-0009']"
+    },
+    {
+      "name": "重叠站点 ALM-2026-0002 已在下游",
+      "ok": true,
+      "detail": "('RIVERSIDE', 'active')"
+    },
+    {
+      "name": "登记新源告警 ALM-TRIAL-000918-NEW",
+      "ok": true,
+      "detail": "HTTP 201 {\"ok\":true,\"alert\":{\"id\":\"79f16590-9fc1-41ac-b328-b883f89d3252\",\"alert_no\":\"ALM-TRIAL-000918-NEW\",\"site_code\":\"RIVERSIDE\",\"title\":\"准备期间新登记的滨江告警\",\"severity\":\"cri"
+    },
+    {
+      "name": "改派 ALM-2026-0003 -> WEST",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "改派 ALM-2026-0008 -> WEST",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "撤销 ALM-2026-0005",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "撤销 ALM-2026-0007",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "撤销 ALM-2026-0006",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "源库：0003 已改派到 WEST",
+      "ok": true,
+      "detail": "('WEST', 'active')"
+    },
+    {
+      "name": "源库：0008 已改派到 WEST",
+      "ok": true,
+      "detail": "('WEST', 'active')"
+    },
+    {
+      "name": "源库：0006 已撤销（新辖区站点）",
+      "ok": true,
+      "detail": "('WEST', 'revoked')"
+    },
+    {
+      "name": "准备期后下游旧清单恰为 6 条且状态正确",
+      "ok": true,
+      "detail": "实际={\"ALM-2026-0001\": [\"EAST\", \"active\"], \"ALM-2026-0005\": [\"EAST\", \"revoked\"], \"ALM-2026-0002\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-000918-NEW\": [\"RIVERSIDE\", \"active\"]}"
+    },
+    {
+      "name": "改派越界：0003/0008 已从旧范围清单删除",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "旧辖区撤销 0005 以 revoked 镜像保留",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "重叠撤销 0007 以 revoked 镜像保留",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "准备期新登记的重叠告警已同步",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "注入故障换订返回 500",
+      "ok": true,
+      "detail": "HTTP 500"
+    },
+    {
+      "name": "错误信息说明已回滚/旧订阅维持",
+      "ok": true,
+      "detail": "换订事务已回滚（故障注入演练），下游仍维持旧订阅 ['EAST', 'RIVERSIDE'] 与旧清单。原始错误：RuntimeError: inject_failure=downstream_commit：模拟下游换订事务在提交前失败"
+    },
+    {
+      "name": "失败后订阅站点仍是旧辖区",
+      "ok": true,
+      "detail": "sites=['EAST', 'RIVERSIDE']"
+    },
+    {
+      "name": "失败后代次未增加",
+      "ok": true,
+      "detail": "gen=1 expected=1"
+    },
+    {
+      "name": "失败后下游清单仍是准备期旧清单（6 条）",
+      "ok": true,
+      "detail": "实际={\"ALM-2026-0001\": [\"EAST\", \"active\"], \"ALM-2026-0005\": [\"EAST\", \"revoked\"], \"ALM-2026-0002\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-000918-NEW\": [\"RIVERSIDE\", \"active\"]}"
+    },
+    {
+      "name": "换订审计记录了 failed",
+      "ok": true,
+      "detail": "latest=[(2, 'failed')]"
+    },
+    {
+      "name": "健康检查显示源库断开",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "源库断开时换订返回 502",
+      "ok": true,
+      "detail": "HTTP 502 {\"detail\":\"读取源库新辖区完整清单失败，换订已中止，旧订阅 ['EAST', 'RIVERSIDE'] 保持不变。原因：OperationalError: connection failed: connection to server at \\\"127.0.0.1\\\", port 55432 failed: "
+    },
+    {
+      "name": "源库中断期间旧订阅保持",
+      "ok": true,
+      "detail": "sites=['EAST', 'RIVERSIDE']"
+    },
+    {
+      "name": "源库断开时下游告警查询仍 200 且数据完整",
+      "ok": true,
+      "detail": "HTTP 200 count=6"
+    },
+    {
+      "name": "源库断开时手动同步返回 502",
+      "ok": true,
+      "detail": "HTTP 502"
+    },
+    {
+      "name": "源库已恢复且健康检查通过",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "源库恢复后同步恢复 200",
+      "ok": true,
+      "detail": "HTTP 200 {\"ok\":true,\"processed_changes\":0,\"upserted\":0,\"deleted\":0,\"cursor\":15,\"batches\":0,\"scope_sites\":[\"EAST\",\"RIVERSIDE\"],\"duration_ms\":22}"
+    },
+    {
+      "name": "换订请求返回 200",
+      "ok": true,
+      "detail": "HTTP 200 {\"ok\":true,\"generation\":2,\"old_sites\":[\"EAST\",\"RIVERSIDE\"],\"new_sites\":[\"RIVERSIDE\",\"WEST\"],\"alert_count\":8,\"snapshot_cursor\":15,\"injected_failure\":null,\"alerts\":[{\"id\":\"ee713510-3509-5bb9-9840-97c9b5869bba\",\"alert_no\":\"ALM-2026-0002\",\"site_code\":\"RIVERSIDE\",\"title\":\"滨江泵站液位超限\",\"severity\":\"critical\","
+    },
+    {
+      "name": "响应清单条数=8",
+      "ok": true,
+      "detail": "count=8"
+    },
+    {
+      "name": "响应代次 = 旧代次+1",
+      "ok": true,
+      "detail": "gen=2 before=1"
+    },
+    {
+      "name": "快照水位 > 0",
+      "ok": true,
+      "detail": "cursor=15"
+    },
+    {
+      "name": "订阅行已更新为新站点",
+      "ok": true,
+      "detail": "sites=['RIVERSIDE', 'WEST']"
+    },
+    {
+      "name": "订阅代次已推进",
+      "ok": true,
+      "detail": "gen=2"
+    },
+    {
+      "name": "下游清单恰为新辖区完整 8 条",
+      "ok": true,
+      "detail": "实际={\"ALM-2026-0002\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-000918-NEW\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0003\": [\"WEST\", \"active\"], \"ALM-2026-0004\": [\"WEST\", \"active\"], \"ALM-2026-0006\": [\"WEST\", \"revoked\"], \"ALM-2026-0008\": [\"WEST\", \"active\"]}"
+    },
+    {
+      "name": "切换前改派 0003/0008 已体现在新站点",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "切换前撤销 0006/0007 已体现为 revoked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "重叠站点连续性：0002/0009 换订后仍在 RIVERSIDE",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "旧辖区独有 0001/0005 不在新清单",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "状态过滤：active=6 / revoked=2",
+      "ok": true,
+      "detail": "active=6 revoked=2"
+    },
+    {
+      "name": "换订审计最新一条 committed",
+      "ok": true,
+      "detail": "latest=2 committed"
+    },
+    {
+      "name": "换订后登记 ALM-TRIAL-000918-EAST @EAST",
+      "ok": true,
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "换订后改派 0002 RIVERSIDE -> WEST",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "换订后撤销 0004",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "换订后改派 0001 EAST -> RIVERSIDE（应拉入）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "新范围增量后清单恰为 9 条且状态/站点正确",
+      "ok": true,
+      "detail": "实际={\"ALM-2026-0001\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0007\": [\"RIVERSIDE\", \"revoked\"], \"ALM-2026-0009\": [\"RIVERSIDE\", \"active\"], \"ALM-TRIAL-000918-NEW\": [\"RIVERSIDE\", \"active\"], \"ALM-2026-0002\": [\"WEST\", \"active\"], \"ALM-2026-0003\": [\"WEST\", \"active\"], \"ALM-2026-0004\": [\"WEST\", \"revoked\"], \"ALM-2026-0006\": [\"WEST\", \"revoked\"], \"ALM-2026-0008\": [\"WEST\", \"active\"]}"
+    },
+    {
+      "name": "新范围外登记的 EAST 告警未进入下游",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0002 跨站点更新为 WEST（行不重复）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0004 撤销已同步为 revoked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0001 经改派进入重叠站点并出现在下游",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "增量同步不改变订阅范围（仍为新辖区）",
+      "ok": true,
+      "detail": "sites=['RIVERSIDE', 'WEST']"
+    },
+    {
+      "name": "手动同步一轮成功",
+      "ok": true,
+      "detail": "HTTP 200 {\"ok\":true,\"processed_changes\":0,\"upserted\":0,\"deleted\":0,\"cursor\":19,\"batches\":0,\"scope_sites\":[\"RIVERSIDE\",\"WEST\"],\"duration_ms\":8}"
+    }
+  ]
+}

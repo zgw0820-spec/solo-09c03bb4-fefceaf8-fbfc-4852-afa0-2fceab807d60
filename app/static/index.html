@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>值班台 · 站点换订与告警同步控制台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">值</span>
+      <div>
+        <h1>值班台站点换订控制台</h1>
+        <p>源告警库（PostgreSQL 实例 A） · 下游副本库（PostgreSQL 实例 B） · 重叠站点原子换订</p>
+      </div>
+    </div>
+    <div class="health" id="healthBadges">
+      <span class="badge badge-muted" id="healthSource">源库：检测中…</span>
+      <span class="badge badge-muted" id="healthDownstream">下游库：检测中…</span>
+      <span class="badge badge-muted" id="healthSync">同步：—</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 样例说明条 -->
+    <section class="sample-banner">
+      <div>
+        <strong>重叠站点换订样例：</strong>
+        旧辖区 <code>EAST</code>（城东）+ <code>RIVERSIDE</code>（滨江）
+        → 新辖区 <code>RIVERSIDE</code>（滨江，<em>重叠</em>）+ <code>WEST</code>（城西）。
+        准备期的登记 / 改派 / 撤销会先按旧范围同步；换订成功时下游一个事务整体换成新清单。
+      </div>
+      <div class="sample-actions">
+        <button class="btn btn-ghost btn-sm" id="btnLoadOld">填入旧辖区</button>
+        <button class="btn btn-primary btn-sm" id="btnLoadNew">填入新辖区</button>
+        <a class="btn btn-ghost btn-sm" href="/docs" target="_blank">API 文档</a>
+      </div>
+    </section>
+
+    <!-- 第一行：订阅状态 + 换订 -->
+    <section class="grid grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2>下游当前订阅</h2>
+          <button class="btn btn-ghost btn-sm" id="btnRefreshSub">刷新</button>
+        </div>
+        <div id="subPanel" class="sub-panel">
+          <div class="loading">加载中…</div>
+        </div>
+        <div class="sync-status" id="syncStatusBox"></div>
+        <div class="card-actions">
+          <button class="btn btn-outline" id="btnSyncNow">立即同步一轮</button>
+          <span class="muted" id="syncLastAt"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>更换下游订阅站点</h2>
+        </div>
+        <label class="field-label" for="switchSites">新订阅站点（逗号或换行分隔，保序去重）</label>
+        <textarea id="switchSites" rows="2" placeholder="例如：RIVERSIDE, WEST"></textarea>
+        <label class="check-line">
+          <input type="checkbox" id="injectFailure" />
+          <span>故障注入演练：换订事务在下游提交前主动失败（验证旧订阅自动维持）</span>
+        </label>
+        <div class="card-actions">
+          <button class="btn btn-danger" id="btnSwitch">执行换订（原子切换）</button>
+          <span class="muted">失败自动回滚，旧订阅不受影响</span>
+        </div>
+        <div id="switchResult" class="result-box hidden"></div>
+      </div>
+    </section>
+
+    <!-- 第二行：下游实存告警 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>下游实存告警 <span class="count-pill" id="dsCount">0</span></h2>
+        <div class="filters">
+          <select id="dsFilterSite"><option value="">全部站点</option></select>
+          <select id="dsFilterStatus">
+            <option value="">全部状态</option>
+            <option value="active">active 未撤销</option>
+            <option value="revoked">revoked 已撤销</option>
+          </select>
+          <input type="search" id="dsFilterQ" placeholder="搜索编号 / 标题" />
+          <button class="btn btn-ghost btn-sm" id="btnDsRefresh">查询</button>
+          <label class="auto-line"><input type="checkbox" id="dsAuto" checked /> 5s 自动刷新</label>
+        </div>
+      </div>
+      <p class="hint">本表直接读取下游 PostgreSQL 实例中物化的订阅清单；<strong>源库断开时仍可查询</strong>。换订为事务内整体替换。</p>
+      <div class="table-wrap">
+        <table class="data-table" id="dsTable">
+          <thead>
+            <tr>
+              <th>告警编号</th><th>站点</th><th>标题</th><th>级别</th>
+              <th>状态</th><th>版本</th><th>源更新时间</th><th>下游同步时间</th>
+            </tr>
+          </thead>
+          <tbody id="dsTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 第三行：源告警管理 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>源告警管理（写入源库） <span class="count-pill" id="srcCount">0</span></h2>
+        <div class="filters">
+          <select id="srcFilterSite"><option value="">全部站点</option></select>
+          <select id="srcFilterStatus">
+            <option value="">全部状态</option>
+            <option value="active">active</option>
+            <option value="revoked">revoked</option>
+          </select>
+          <input type="search" id="srcFilterQ" placeholder="搜索编号 / 标题" />
+          <button class="btn btn-ghost btn-sm" id="btnSrcRefresh">查询</button>
+        </div>
+      </div>
+
+      <form class="create-form" id="createForm">
+        <h3>登记新源告警</h3>
+        <div class="form-row">
+          <input name="alert_no" id="newAlertNo" placeholder="告警编号（留空自动生成）" maxlength="40" />
+          <input name="site_code" id="newSite" placeholder="站点编码，如 RIVERSIDE" maxlength="64" required />
+          <input name="title" id="newTitle" placeholder="告警标题" maxlength="200" required />
+          <select name="severity" id="newSeverity">
+            <option value="info">info</option>
+            <option value="warning" selected>warning</option>
+            <option value="critical">critical</option>
+          </select>
+          <button class="btn btn-primary" type="submit">登记</button>
+        </div>
+        <div id="createMsg" class="inline-msg"></div>
+      </form>
+
+      <div class="table-wrap">
+        <table class="data-table" id="srcTable">
+          <thead>
+            <tr>
+              <th>告警编号</th><th>站点</th><th>标题</th><th>级别</th>
+              <th>状态</th><th>版本</th><th>更新时间</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="srcTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 第四行：审计 -->
+    <section class="grid grid-2">
+      <div class="card">
+        <div class="card-head"><h2>换订记录</h2><button class="btn btn-ghost btn-sm" id="btnHistoryRefresh">刷新</button></div>
+        <div class="table-wrap compact">
+          <table class="data-table">
+            <thead><tr><th>代次</th><th>旧站点</th><th>新站点</th><th>条数</th><th>结果</th><th>时间</th></tr></thead>
+            <tbody id="historyTbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>同步日志</h2><button class="btn btn-ghost btn-sm" id="btnLogRefresh">刷新</button></div>
+        <div class="table-wrap compact">
+          <table class="data-table">
+            <thead><tr><th>方向</th><th>动作</th><th>明细</th><th>时间</th></tr></thead>
+            <tbody id="logTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>FastAPI + PostgreSQL 15 ×2 + Docker Compose</span>
+      <span>试跑：<code>python3 scripts/trial_run.py --reset --outage-drill</code></span>
+    </footer>
+  </main>
+
+  <!-- 改派弹窗 -->
+  <div class="modal-overlay hidden" id="reassignModal">
+    <div class="modal">
+      <h3>改派告警到新站点</h3>
+      <p class="muted" id="reassignTarget"></p>
+      <input type="text" id="reassignSite" maxlength="64" placeholder="新站点编码，如 WEST" />
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="reassignCancel">取消</button>
+        <button class="btn btn-primary" id="reassignConfirm">确认改派</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
